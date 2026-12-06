@@ -19,16 +19,20 @@ class TaskManager {
         });
     }
 
+    updateTask(taskId, name, description, dueDate, priority, category) {
+        const task = this.getTaskById(taskId);
+        if (!task) return false;
+
+        task.name = name;
+        task.description = description;
+        task.dueDate = dueDate;
+        task.priority = priority;
+        task.category = category;
+        return true;
+    }
+
     deleteTask(taskId) {
-        const newTasks = [];
-
-        for (let task of this.tasks) {
-            if (task.id !== taskId) {
-                newTasks.push(task);
-            }
-        }
-
-        this.tasks = newTasks;
+        this.tasks = this.tasks.filter(task => task.id !== taskId);
     }
 
     updateTaskStatus(taskId, status) {
@@ -41,15 +45,7 @@ class TaskManager {
     }
 
     getTaskById(taskId) {
-        let foundTask;
-
-        for (let task of this.tasks) {
-            if (task.id === taskId) {
-                foundTask = task;
-            }
-        }
-
-        return foundTask;
+        return this.tasks.find(task => task.id === taskId);
     }
 
     save() {
@@ -75,35 +71,113 @@ class TaskManager {
         }
     }
 
+    isCompletada(status) {
+        return status === "completada" || status === "DONE";
+    }
+
+    isVencida(task) {
+        if (!task.dueDate || this.isCompletada(task.status)) return false;
+        const hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+        const fecha = new Date(task.dueDate + "T00:00:00");
+        fecha.setHours(0, 0, 0, 0);
+        return fecha < hoy;
+    }
+
+    getFilteredTasks(filters) {
+        const hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+
+        const inicioSemana = new Date(hoy);
+        const diaSemana = hoy.getDay();
+        const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
+        inicioSemana.setDate(hoy.getDate() + diffLunes);
+
+        const finSemana = new Date(inicioSemana);
+        finSemana.setDate(inicioSemana.getDate() + 6);
+
+        return this.tasks.filter(task => {
+            if (filters.estado === "pendientes") {
+                if (this.isCompletada(task.status)) return false;
+            } else if (filters.estado === "completadas") {
+                if (!this.isCompletada(task.status)) return false;
+            }
+
+            if (filters.prioridad !== "todas" && task.priority !== filters.prioridad) {
+                return false;
+            }
+
+            if (filters.categoria !== "todas") {
+                const cat = (task.category || "").toLowerCase();
+                if (cat !== filters.categoria) return false;
+            }
+
+            if (filters.fecha !== "todas") {
+                if (!task.dueDate) return false;
+
+                const fechaTarea = new Date(task.dueDate + "T00:00:00");
+                fechaTarea.setHours(0, 0, 0, 0);
+
+                if (filters.fecha === "hoy") {
+                    if (fechaTarea.getTime() !== hoy.getTime()) return false;
+                } else if (filters.fecha === "esta-semana") {
+                    if (fechaTarea < inicioSemana || fechaTarea > finSemana) return false;
+                } else if (filters.fecha === "vencidas") {
+                    if (fechaTarea >= hoy || this.isCompletada(task.status)) return false;
+                }
+            }
+
+            return true;
+        });
+    }
+
     createTaskHtml(task) {
         const fechaTexto = this.formatearFecha(task.dueDate);
         const prioridadTexto = this.capitalizar(task.priority);
         const categoriaTexto = this.capitalizar(task.category);
-        const isCompletada = task.status === "completada" || task.status === "DONE";
+        const isCompletada = this.isCompletada(task.status);
+        const isVencida = this.isVencida(task);
         const checkedAttr = isCompletada ? "checked" : "";
-        const completedClass = isCompletada ? "tarea-completada" : "";
-        const titleClass = isCompletada ? "text-decoration-line-through text-muted" : "";
+        let estadoClass = "tarea-pendiente";
+        let estadoLabel = "Por hacer";
+        let estadoBadgeClass = "estado-pendiente";
+        if (isCompletada) {
+            estadoClass = "tarea-completada";
+            estadoLabel = "Hecha";
+            estadoBadgeClass = "estado-hecha";
+        } else if (isVencida) {
+            estadoClass = "tarea-vencida";
+            estadoLabel = "Vencida";
+            estadoBadgeClass = "estado-vencida";
+        }
 
-        const doneButtonHtml = isCompletada
-            ? ""
-            : `<button class="btn btn-sm btn-success done-button" type="button" title="Mark As Done">
-                    Mark As Done
-               </button>`;
+        const prioridadClass = {
+            alta: "etiqueta-prioridad-alta",
+            media: "etiqueta-prioridad-media",
+            baja: "etiqueta-prioridad-baja"
+        }[task.priority] || "etiqueta-atributo";
+
 
         return `
-            <div class="border rounded-2 bg-success-subtle bg-opacity-25 overflow-hidden ${completedClass}"
+            <div class="border rounded-3 task-card ${estadoClass}"
                  data-task-card="true"
                  data-task-id="${task.id}"
                  data-status="${task.status || "pendiente"}"
                  data-priority="${task.priority}"
                  data-category="${(task.category || "").toLowerCase()}"
                  data-fecha="${task.dueDate}">
-                <div class="d-flex align-items-center gap-3 p-3 pb-2">
-                    <input class="form-check-input flex-shrink-0" type="checkbox" title="Marcar como completada" ${checkedAttr} />
-                    <div class="fw-medium text-break flex-grow-1 ${titleClass}">${this.escapeHtml(task.name)}</div>
-                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                        ${doneButtonHtml}
-                        <button class="btn btn-sm btn-task-action" type="button" title="Editar">
+
+                <div class="task-card-header">
+                    <input class="form-check-input flex-shrink-0 mt-1" type="checkbox"
+                           title="Marcar como completada" ${checkedAttr} />
+
+                    <div class="task-card-title ${isCompletada ? "text-decoration-line-through text-muted" : ""}"
+                         title="${this.escapeHtml(task.name)}">
+                        ${this.escapeHtml(task.name)}
+                    </div>
+
+                    <div class="task-card-actions">
+                                                <button class="btn btn-sm btn-task-action edit-button" type="button" title="Editar">
                             <i class="bi bi-pencil"></i>
                         </button>
                         <button class="btn btn-sm btn-task-action btn-eliminar delete-button" type="button" title="Eliminar">
@@ -113,34 +187,52 @@ class TaskManager {
                                 data-bs-toggle="collapse"
                                 data-bs-target="#desc-tarea-${task.id}"
                                 aria-expanded="false"
-                                aria-controls="desc-tarea-${task.id}">
+                                aria-controls="desc-tarea-${task.id}"
+                                title="Ver descripción">
                             <i class="bi bi-chevron-down"></i>
                         </button>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-1 flex-wrap px-3 pb-3">
-                    <span class="badge rounded-pill border px-2 py-1 etiqueta-atributo">${fechaTexto}</span>
-                    <span class="badge rounded-pill border px-2 py-1 etiqueta-atributo">${categoriaTexto}</span>
-                    <span class="badge rounded-pill border px-2 py-1 etiqueta-atributo">${prioridadTexto}</span>
+
+                <div class="task-card-meta">
+                    <span class="badge rounded-pill estado-badge ${estadoBadgeClass}">
+                        <span class="estado-dot"></span>${estadoLabel}
+                    </span>
+                    <span class="badge rounded-pill px-2 py-1 etiqueta-atributo etiqueta-fecha">
+                        <i class="bi bi-calendar3 me-1"></i>${fechaTexto}
+                    </span>
+                    <span class="badge rounded-pill px-2 py-1 etiqueta-atributo etiqueta-categoria">
+                        <i class="bi bi-tag me-1"></i>${categoriaTexto}
+                    </span>
+                    <span class="badge rounded-pill px-2 py-1 etiqueta-atributo ${prioridadClass}">
+                        <i class="bi bi-flag me-1"></i>${prioridadTexto}
+                    </span>
                 </div>
+
                 <div class="collapse" id="desc-tarea-${task.id}">
-                    <div class="px-3 pb-3">
-                        <div class="border-top pt-2 text-muted small">${this.escapeHtml(task.description)}</div>
+                    <div class="task-card-body">
+                        <div class="desc-texto">${this.escapeHtml(task.description) || "Sin descripción"}</div>
                     </div>
                 </div>
             </div>
         `;
     }
 
-    render() {
+    render(filters = null) {
         const listaTareas = document.querySelector("#listaTareas");
         if (!listaTareas) return;
+
+        if (!filters) {
+            filters = this.leerFiltrosDelDOM();
+        }
+
+        const tareasFiltradas = this.getFilteredTasks(filters);
 
         listaTareas.innerHTML = "";
 
         if (this.tasks.length === 0) {
             listaTareas.innerHTML = `
-                <div class="text-center text-muted py-5">
+                <div class="text-center text-muted py-5 empty-state">
                     <i class="bi bi-inbox fs-1 d-block mb-2"></i>
                     <p class="mb-0">No hay tareas. ¡Crea una nueva!</p>
                 </div>
@@ -148,7 +240,17 @@ class TaskManager {
             return;
         }
 
-        const sorted = [...this.tasks].sort((a, b) => {
+        if (tareasFiltradas.length === 0) {
+            listaTareas.innerHTML = `
+                <div class="text-center text-muted py-5 empty-state">
+                    <i class="bi bi-funnel fs-1 d-block mb-2"></i>
+                    <p class="mb-0">No hay tareas que coincidan con los filtros.</p>
+                </div>
+            `;
+            return;
+        }
+
+        const sorted = [...tareasFiltradas].sort((a, b) => {
             if (a.dueDate !== b.dueDate) {
                 return (a.dueDate || "").localeCompare(b.dueDate || "");
             }
@@ -158,6 +260,15 @@ class TaskManager {
         for (const task of sorted) {
             listaTareas.insertAdjacentHTML("beforeend", this.createTaskHtml(task));
         }
+    }
+
+    leerFiltrosDelDOM() {
+        const estado = document.querySelector('input[name="filtroEstado"]:checked')?.value || "todas";
+        const fecha = document.querySelector('input[name="filtroFecha"]:checked')?.value || "todas";
+        const prioridad = document.querySelector('input[name="filtroPrioridad"]:checked')?.value || "todas";
+        const categoria = document.querySelector('input[name="filtroCategoria"]:checked')?.value || "todas";
+
+        return { estado, fecha, prioridad, categoria };
     }
 
     formatearFecha(fechaISO) {
