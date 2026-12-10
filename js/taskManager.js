@@ -1,74 +1,71 @@
+const API_URL = "http://localhost:8080/api/tasks";
+
 class TaskManager {
-    constructor(currentId = 0) {
+    constructor() {
         this.tasks = [];
-        this.currentId = currentId;
-        this.load();
+        this.errorCarga = false;
     }
 
-    addTask(name, description, dueDate, status = "pendiente", priority = "media", category = "personal") {
-        this.currentId++;
-
-        this.tasks.push({
-            id: this.currentId,
-            name: name,
-            description: description,
-            dueDate: dueDate,
-            status: status,
-            priority: priority,
-            category: category
-        });
-    }
-
-    updateTask(taskId, name, description, dueDate, priority, category) {
-        const task = this.getTaskById(taskId);
-        if (!task) return false;
-
-        task.name = name;
-        task.description = description;
-        task.dueDate = dueDate;
-        task.priority = priority;
-        task.category = category;
-        return true;
-    }
-
-    deleteTask(taskId) {
-        this.tasks = this.tasks.filter(task => task.id !== taskId);
-    }
-
-    updateTaskStatus(taskId, status) {
-        for (let task of this.tasks) {
-            if (task.id === taskId) {
-                task.status = status;
-                break;
-            }
+    // Hace la petición al backend y lanza un error si la respuesta no es 2xx
+    async request(url, method = "GET", body = null) {
+        const options = { method };
+        if (body) {
+            options.headers = { "Content-Type": "application/json" };
+            options.body = JSON.stringify(body);
         }
+
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            throw new Error(`${method} ${url} respondió ${response.status}`);
+        }
+        return response;
+    }
+
+    // GET: cargar tareas
+    async load() {
+        try {
+            const response = await this.request(API_URL);
+            this.tasks = await response.json();
+            this.errorCarga = false;
+        } catch (error) {
+            this.errorCarga = true;
+            throw error;
+        }
+    }
+
+    // POST: crear tarea (el ID lo genera la base de datos)
+    async addTask(name, description, dueDate, status = "pendiente", priority = "media", category = "personal") {
+        const response = await this.request(API_URL, "POST",
+            { name, description, dueDate, status, priority, category });
+        this.tasks.push(await response.json());
+    }
+
+    // PUT: actualizar los datos o el estado de una tarea
+    async saveChanges(taskId, changes) {
+        const task = this.getTaskById(taskId);
+        if (!task) throw new Error("No existe la tarea " + taskId);
+
+        const response = await this.request(`${API_URL}/${taskId}`, "PUT", { ...task, ...changes });
+        const updated = await response.json();
+        this.tasks = this.tasks.map(t => t.id === taskId ? updated : t);
+    }
+
+    async updateTask(taskId, name, description, dueDate, priority, category) {
+        await this.saveChanges(taskId, { name, description, dueDate, priority, category });
+    }
+
+    async updateTaskStatus(taskId, status) {
+        await this.saveChanges(taskId, { status });
+    }
+
+    // DELETE: eliminar tarea
+    async deleteTask(taskId) {
+        await this.request(`${API_URL}/${taskId}`, "DELETE");
+        this.tasks = this.tasks.filter(task => task.id !== taskId);
     }
 
     getTaskById(taskId) {
         return this.tasks.find(task => task.id === taskId);
-    }
-
-    save() {
-        const data = {
-            tasks: this.tasks,
-            currentId: this.currentId
-        };
-        localStorage.setItem("tasks", JSON.stringify(data));
-    }
-
-    load() {
-        const stored = localStorage.getItem("tasks");
-        if (stored) {
-            try {
-                const data = JSON.parse(stored);
-                this.tasks = data.tasks || [];
-                this.currentId = data.currentId || 0;
-            } catch (e) {
-                console.error("Error al cargar tareas desde localStorage:", e);
-                this.tasks = [];
-                this.currentId = 0;
-            }
-        }
     }
 
     isCompletada(status) {
@@ -229,6 +226,16 @@ class TaskManager {
         const tareasFiltradas = this.getFilteredTasks(filters);
 
         listaTareas.innerHTML = "";
+
+        if (this.errorCarga) {
+            listaTareas.innerHTML = `
+                <div class="text-center text-muted py-5 empty-state">
+                    <i class="bi bi-wifi-off fs-1 d-block mb-2"></i>
+                    <p class="mb-0">No se pudo conectar con el servidor. Inicia el backend y recarga la página.</p>
+                </div>
+            `;
+            return;
+        }
 
         if (this.tasks.length === 0) {
             listaTareas.innerHTML = `

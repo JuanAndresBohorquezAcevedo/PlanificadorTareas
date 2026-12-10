@@ -1,7 +1,9 @@
 const taskManager = new TaskManager();
-console.log("TaskManager inicial:", taskManager.tasks);
 
-taskManager.render();
+// Cargar las tareas desde la base de datos al iniciar la página
+taskManager.load()
+    .catch(error => console.error("Error al cargar las tareas:", error))
+    .finally(() => taskManager.render());
 
 const formNuevaTarea = document.querySelector("#formNuevaTarea");
 const alertaError = document.querySelector("#alertaError");
@@ -53,11 +55,22 @@ function aplicarMinFecha() {
 aplicarMinFecha();
 
 
-function mostrarToastExito(mensaje) {
+function mostrarToast(mensaje, esError = false) {
     if (!toastExitoEl || !toastExitoMensaje) return;
+    toastExitoEl.classList.toggle("text-bg-success", !esError);
+    toastExitoEl.classList.toggle("text-bg-danger", esError);
     toastExitoMensaje.textContent = mensaje;
     const toast = bootstrap.Toast.getOrCreateInstance(toastExitoEl, { delay: 2500 });
     toast.show();
+}
+
+function mostrarToastExito(mensaje) {
+    mostrarToast(mensaje);
+}
+
+function mostrarErrorServidor(mensaje, error) {
+    console.error(error);
+    mostrarToast(mensaje + " Revisa que el servidor esté funcionando.", true);
 }
 
 function validFormFieldInput(data) {
@@ -220,7 +233,7 @@ listaTareas.addEventListener("click", function (event) {
     }
 });
 
-listaTareas.addEventListener("change", function (event) {
+listaTareas.addEventListener("change", async function (event) {
     const checkbox = event.target.closest('input[type="checkbox"].form-check-input');
     if (!checkbox) return;
 
@@ -230,22 +243,33 @@ listaTareas.addEventListener("change", function (event) {
     const taskId = Number(tarjeta.dataset.taskId);
     const nuevoStatus = checkbox.checked ? "completada" : "pendiente";
 
-    taskManager.updateTaskStatus(taskId, nuevoStatus);
-    taskManager.save();
+    checkbox.disabled = true;
+    try {
+        await taskManager.updateTaskStatus(taskId, nuevoStatus);
+    } catch (error) {
+        mostrarErrorServidor("No se pudo cambiar el estado.", error);
+    }
     taskManager.render();
 });
 
-btnConfirmarEliminar.addEventListener("click", function () {
+btnConfirmarEliminar.addEventListener("click", async function () {
     if (taskIdAEliminar === null) return;
 
-    taskManager.deleteTask(taskIdAEliminar);
-    taskManager.save();
-    taskManager.render();
+    const taskId = taskIdAEliminar;
+    const nombre = nombreTareaAEliminar;
+    btnConfirmarEliminar.disabled = true;
 
+    try {
+        await taskManager.deleteTask(taskId);
+        taskManager.render();
+        mostrarToastExito('Tarea "' + nombre + '" eliminada correctamente.');
+    } catch (error) {
+        mostrarErrorServidor("No se pudo eliminar la tarea.", error);
+    }
+
+    btnConfirmarEliminar.disabled = false;
     const modal = bootstrap.Modal.getInstance(modalConfirmarEliminarEl);
     if (modal) modal.hide();
-
-    mostrarToastExito('Tarea "' + nombreTareaAEliminar + '" eliminada correctamente.');
 
     taskIdAEliminar = null;
     nombreTareaAEliminar = "";
@@ -274,7 +298,7 @@ document.querySelector('[data-bs-target="#modalNuevaTarea"]')?.addEventListener(
     ponerModoCrear();
 });
 
-formNuevaTarea.addEventListener("submit", function (event) {
+formNuevaTarea.addEventListener("submit", async function (event) {
     event.preventDefault();
 
     alertaExito.classList.add("d-none");
@@ -295,23 +319,30 @@ formNuevaTarea.addEventListener("submit", function (event) {
 
     alertaError.classList.add("d-none");
 
-    if (modoEdicion && taskIdEnEdicion !== null) {
-        taskManager.updateTask(taskIdEnEdicion, name, description, dueDate, priority, category);
-        taskManager.save();
-        taskManager.render();
+    btnSubmitTarea.disabled = true; // evita enviar la tarea dos veces
+    try {
+        if (modoEdicion && taskIdEnEdicion !== null) {
+            await taskManager.updateTask(taskIdEnEdicion, name, description, dueDate, priority, category);
+            taskManager.render();
 
-        mostrarToastExito('Tarea "' + name + '" actualizada correctamente.');
+            mostrarToastExito('Tarea "' + name + '" actualizada correctamente.');
 
-        const modal = bootstrap.Modal.getInstance(modalNuevaTareaEl);
-        if (modal) modal.hide();
-    } else {
-        taskManager.addTask(name, description, dueDate, "pendiente", priority, category);
-        taskManager.save();
-        taskManager.render();
+            const modal = bootstrap.Modal.getInstance(modalNuevaTareaEl);
+            if (modal) modal.hide();
+        } else {
+            await taskManager.addTask(name, description, dueDate, "pendiente", priority, category);
+            taskManager.render();
 
-        mostrarToastExito('¡Tarea "' + name + '" creada correctamente!');
+            mostrarToastExito('¡Tarea "' + name + '" creada correctamente!');
 
-        limpiarFormulario();
-        tituloTareaInput.focus();
+            limpiarFormulario();
+            tituloTareaInput.focus();
+        }
+    } catch (error) {
+        mensajeError.textContent = "No se pudo guardar la tarea. Revisa que el servidor esté funcionando.";
+        alertaError.classList.remove("d-none");
+        console.error(error);
+    } finally {
+        btnSubmitTarea.disabled = false;
     }
 });
