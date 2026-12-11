@@ -1,4 +1,4 @@
-const API_URL = "https://planificadortareas-backend-1.onrender.com/";
+const API_URL = "https://planificadortareas-backend-1.onrender.com/api/tasks";
 
 class TaskManager {
     constructor() {
