@@ -1,6 +1,5 @@
 const taskManager = new TaskManager();
 
-// Cargar las tareas desde la base de datos al iniciar la página
 taskManager.load()
     .catch(error => console.error("Error al cargar las tareas:", error))
     .finally(() => taskManager.render());
@@ -319,7 +318,7 @@ formNuevaTarea.addEventListener("submit", async function (event) {
 
     alertaError.classList.add("d-none");
 
-    btnSubmitTarea.disabled = true; // evita enviar la tarea dos veces
+    btnSubmitTarea.disabled = true;
     try {
         if (modoEdicion && taskIdEnEdicion !== null) {
             await taskManager.updateTask(taskIdEnEdicion, name, description, dueDate, priority, category);

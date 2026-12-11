@@ -6,7 +6,6 @@ class TaskManager {
         this.errorCarga = false;
     }
 
-    // Hace la petición al backend y lanza un error si la respuesta no es 2xx
     async request(url, method = "GET", body = null) {
         const options = { method };
         if (body) {
@@ -21,7 +20,6 @@ class TaskManager {
         return response;
     }
 
-    // GET: cargar tareas
     async load() {
         try {
             const response = await this.request(API_URL);
@@ -33,14 +31,12 @@ class TaskManager {
         }
     }
 
-    // POST: crear tarea (el ID lo genera la base de datos)
     async addTask(name, description, dueDate, status = "pendiente", priority = "media", category = "personal") {
         const response = await this.request(API_URL, "POST",
             { name, description, dueDate, status, priority, category });
         this.tasks.push(await response.json());
     }
 
-    // PUT: actualizar los datos o el estado de una tarea
     async saveChanges(taskId, changes) {
         const task = this.getTaskById(taskId);
         if (!task) throw new Error("No existe la tarea " + taskId);
