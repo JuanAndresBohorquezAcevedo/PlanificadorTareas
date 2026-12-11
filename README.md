@@ -17,7 +17,6 @@ El usuario puede crear nuevas tareas con título, descripción, fecha de entrega
 - **GitHub:** [JuanAndresBohorquezAcevedo](https://github.com/JuanAndresBohorquezAcevedo)
 - **Trello:** [Planificador de Tareas Web](https://trello.com/b/nuW48iIY/planificador-de-tareas-web)
 - **Figma:** [Diseño del proyecto](https://www.figma.com/design/wWrKCj2RqZj50hARtmFTlG/Planificador-Tareas?node-id=0-1&t=HtreZXnPrRspAkxc-1)
-<<<<<<< HEAD
 - **Deploy:** [Deploy del proyecto](https://juanandresbohorquezacevedo.github.io/PlanificadorTareas_Frontend/)
 - **Backend:** [Repositorio backend](https://github.com/JuanAndresBohorquezAcevedo/PlanificadorTareas_Backend)
 
